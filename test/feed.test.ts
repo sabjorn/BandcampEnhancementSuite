@@ -41,8 +41,6 @@ const mockPort = {
   }
 };
 
-const createPreviewState = () => ({ previewOpen: false, previewId: undefined as string | undefined });
-
 describe('Feed', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -92,7 +90,7 @@ describe('Feed', () => {
     });
 
     it('adds a preview button and frame to each previewable feed item', () => {
-      renderFeedPreviews(createPreviewState());
+      renderFeedPreviews();
 
       const previews = document.querySelectorAll('.collection-item-container .preview');
       expect(previews.length).toBe(2);
@@ -106,7 +104,7 @@ describe('Feed', () => {
     });
 
     it('skips items whose tralbum type is unknown', () => {
-      renderFeedPreviews(createPreviewState());
+      renderFeedPreviews();
 
       const unknown = document.querySelector('.collection-item-container[data-tralbumid="111"]')!;
       expect(unknown.querySelector('.preview')).toBeNull();
@@ -114,22 +112,21 @@ describe('Feed', () => {
     });
 
     it('does not render the artist-page history toggle on feed items', () => {
-      renderFeedPreviews(createPreviewState());
+      renderFeedPreviews();
 
       expect(document.querySelectorAll('.collection-item-container .historybox').length).toBe(0);
       expect(document.querySelectorAll('.collection-item-container button.open-iframe').length).toBe(2);
     });
 
     it('is idempotent and does not add duplicate previews when run again', () => {
-      const previewState = createPreviewState();
-      renderFeedPreviews(previewState);
-      renderFeedPreviews(previewState);
+      renderFeedPreviews();
+      renderFeedPreviews();
 
       expect(document.querySelectorAll('.collection-item-container .preview').length).toBe(2);
     });
 
     it('opens the drawer player when the preview button is clicked', () => {
-      renderFeedPreviews(createPreviewState());
+      renderFeedPreviews();
 
       const button = document.querySelector(
         '.collection-item-container[data-tralbumid="12345"] button.open-iframe'
@@ -142,8 +139,8 @@ describe('Feed', () => {
     });
 
     it('handles a click once when the label view also binds the page', () => {
-      renderFeedPreviews(createPreviewState());
-      attachPreviewListeners(document, createPreviewState());
+      renderFeedPreviews();
+      attachPreviewListeners(document);
 
       const button = document.querySelector(
         '.collection-item-container[data-tralbumid="12345"] button.open-iframe'
@@ -155,7 +152,7 @@ describe('Feed', () => {
     });
 
     it('asks the drawer for the album the story is about', () => {
-      renderFeedPreviews(createPreviewState());
+      renderFeedPreviews();
 
       const button = document.querySelector(
         '.collection-item-container[data-tralbumid="12345"] button.open-iframe'
@@ -166,7 +163,7 @@ describe('Feed', () => {
     });
 
     it('asks for a track when the story is about a track', () => {
-      renderFeedPreviews(createPreviewState());
+      renderFeedPreviews();
 
       const button = document.querySelector(
         '.collection-item-container[data-tralbumid="67890"] button.open-iframe'
@@ -177,7 +174,7 @@ describe('Feed', () => {
     });
 
     it('no longer injects an embedded player iframe', () => {
-      renderFeedPreviews(createPreviewState());
+      renderFeedPreviews();
 
       const button = document.querySelector(
         '.collection-item-container[data-tralbumid="12345"] button.open-iframe'
@@ -188,7 +185,7 @@ describe('Feed', () => {
     });
 
     it('asks the drawer to load the story so the preview gets recorded', () => {
-      renderFeedPreviews(createPreviewState());
+      renderFeedPreviews();
 
       const button = document.querySelector(
         '.collection-item-container[data-tralbumid="12345"] button.open-iframe'
@@ -210,7 +207,7 @@ describe('Feed', () => {
         </div>
       `);
 
-      renderFeedPreviews(createPreviewState());
+      renderFeedPreviews();
 
       const story = document.querySelector('.story-innards[data-tralbumid="555"]')!;
       const details = story.querySelector('.tralbum-details')!;

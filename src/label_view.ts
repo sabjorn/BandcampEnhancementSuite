@@ -56,11 +56,7 @@ function drawer(): ReturnType<typeof createPlayerDrawer> {
   return drawerController;
 }
 
-export function fillFrame(
-  event: Event,
-  previewState: { previewOpen: boolean; previewId?: string },
-  enableFetchCaching: boolean = false
-): void {
+export function fillFrame(event: Event, enableFetchCaching: boolean = false): void {
   const target = previewTargetFrom(event);
   if (!target) return;
 
@@ -75,8 +71,6 @@ export function fillFrame(
     return;
   }
 
-  previewState.previewId = target.id;
-  previewState.previewOpen = true;
   player.openDrawer();
 
   currentPreview = target;
@@ -91,18 +85,14 @@ export function fillFrame(
     });
 }
 
-export function attachPreviewListeners(
-  root: Document | HTMLElement,
-  previewState: { previewOpen: boolean; previewId?: string },
-  enableFetchCaching: boolean = false
-): void {
+export function attachPreviewListeners(root: Document | HTMLElement, enableFetchCaching: boolean = false): void {
   root.querySelectorAll<HTMLElement>('.open-iframe').forEach(button => {
     const feedPreviewsBounded = button.dataset.besBound === 'true';
     if (feedPreviewsBounded) return;
 
     button.dataset.besBound = 'true';
     button.addEventListener('click', event => {
-      fillFrame(event, previewState, enableFetchCaching);
+      fillFrame(event, enableFetchCaching);
     });
   });
 }
@@ -114,10 +104,8 @@ export function addedGridItems(mutations: MutationRecord[]): boolean {
 }
 
 export async function initLabelView(enableFetchCaching: boolean = false): Promise<void> {
-  const previewState = { previewOpen: false, previewId: undefined };
-
   log.info('Rendering BES...');
-  await renderDom(previewState, enableFetchCaching);
+  await renderDom(enableFetchCaching);
 
   updateDiscographyOrder();
 
@@ -130,7 +118,7 @@ export async function initLabelView(enableFetchCaching: boolean = false): Promis
     if (!addedGridItems(mutations)) return;
 
     updateDiscographyOrder();
-    void renderPreviews(previewState, enableFetchCaching);
+    void renderPreviews(enableFetchCaching);
     addGridWishlistStars(collection);
   });
 
@@ -257,10 +245,7 @@ export function generatePreview(id: string, idType: string): HTMLDivElement {
   return parent;
 }
 
-export async function renderPreviews(
-  previewState: { previewOpen: boolean; previewId?: string },
-  enableFetchCaching: boolean = false
-): Promise<void> {
+export async function renderPreviews(enableFetchCaching: boolean = false): Promise<void> {
   const rendered: string[] = [];
 
   document.querySelectorAll<HTMLElement>('li.music-grid-item[data-item-id]').forEach(item => {
@@ -280,7 +265,7 @@ export async function renderPreviews(
     rendered.push(id);
   });
 
-  attachPreviewListeners(document, previewState, enableFetchCaching);
+  attachPreviewListeners(document, enableFetchCaching);
 
   document.querySelectorAll<HTMLElement>('.historybox').forEach(item => {
     if (item.dataset.besBound === 'true') return;
@@ -299,11 +284,8 @@ export async function renderPreviews(
   }
 }
 
-export async function renderDom(
-  previewState: { previewOpen: boolean; previewId?: string },
-  enableFetchCaching: boolean = false
-): Promise<void> {
-  await renderPreviews(previewState, enableFetchCaching);
+export async function renderDom(enableFetchCaching: boolean = false): Promise<void> {
+  await renderPreviews(enableFetchCaching);
 
   const pagedata = document.querySelector('#pagedata');
   if (!pagedata) return;

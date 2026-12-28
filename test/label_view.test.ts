@@ -104,9 +104,9 @@ describe('LabelView', () => {
 describe('fillFrame - clicking preview for the album already in the drawer', () => {
   let fill: typeof fillFrame;
 
-  const clickPreviewFor = (id: string, previewState: { previewOpen: boolean; previewId?: string }) => {
+  const clickPreviewFor = (id: string) => {
     const button = document.querySelector(`[id="${id}"] button.open-iframe`) as HTMLElement;
-    fill({ target: button } as unknown as Event, previewState, false);
+    fill({ target: button } as unknown as Event, false);
   };
 
   const drawer = () => document.querySelector('.bes-player-drawer') as HTMLElement;
@@ -133,25 +133,21 @@ describe('fillFrame - clicking preview for the album already in the drawer', () 
   });
 
   it('should minimize rather than close the drawer', () => {
-    const previewState = { previewOpen: false, previewId: undefined as string | undefined };
-
-    clickPreviewFor('123', previewState);
+    clickPreviewFor('123');
     expect(drawer().classList.contains('open')).toBe(true);
 
-    clickPreviewFor('123', previewState);
+    clickPreviewFor('123');
 
     expect(drawer().classList.contains('minimized')).toBe(true);
     expect(drawer().classList.contains('open')).toBe(true);
   });
 
   it('should restore the drawer when clicking the same preview again', () => {
-    const previewState = { previewOpen: false, previewId: undefined as string | undefined };
-
-    clickPreviewFor('123', previewState);
-    clickPreviewFor('123', previewState);
+    clickPreviewFor('123');
+    clickPreviewFor('123');
     expect(drawer().classList.contains('minimized')).toBe(true);
 
-    clickPreviewFor('123', previewState);
+    clickPreviewFor('123');
 
     expect(drawer().classList.contains('minimized')).toBe(false);
     expect(drawer().classList.contains('open')).toBe(true);
@@ -162,37 +158,31 @@ describe('fillFrame - clicking preview for the album already in the drawer', () 
     Object.defineProperty(audio, 'paused', { value: false, writable: true });
     const pauseSpy = vi.spyOn(audio, 'pause');
     document.body.appendChild(audio);
-
-    const previewState = { previewOpen: false, previewId: undefined as string | undefined };
-    clickPreviewFor('123', previewState);
-    clickPreviewFor('123', previewState);
+    clickPreviewFor('123');
+    clickPreviewFor('123');
 
     expect(pauseSpy).not.toHaveBeenCalled();
     audio.remove();
   });
 
   it('should drop focus from the preview button so the shortcuts reach the player', () => {
-    const previewState = { previewOpen: false, previewId: undefined as string | undefined };
     const button = document.querySelector('[id="123"] button.open-iframe') as HTMLElement;
     button.focus();
     expect(document.activeElement).toBe(button);
 
-    clickPreviewFor('123', previewState);
+    clickPreviewFor('123');
 
     expect(document.activeElement).toBe(document.body);
   });
 
   it('should restore a minimized drawer when a different album is previewed', () => {
-    const previewState = { previewOpen: false, previewId: undefined as string | undefined };
-
-    clickPreviewFor('123', previewState);
-    clickPreviewFor('123', previewState);
+    clickPreviewFor('123');
+    clickPreviewFor('123');
     expect(drawer().classList.contains('minimized')).toBe(true);
 
-    clickPreviewFor('456', previewState);
+    clickPreviewFor('456');
 
     expect(drawer().classList.contains('minimized')).toBe(false);
-    expect(previewState.previewId).toBe('456');
   });
 });
 
@@ -569,7 +559,7 @@ describe('album wishlist star on the label page grid', () => {
   // The collection summary needs a round trip through the service worker, so the grid is rendered
   // first and decorated once the state lands.
   it('should not depend on the grid render, which happens before the collection state arrives', () => {
-    render({ previewOpen: false });
+    render();
     expect(stars().length).toBe(0);
 
     addStars(collection);
@@ -761,8 +751,6 @@ describe('toggling preview history by hand', () => {
 });
 
 describe('hydrating the history boxes on a label page', () => {
-  const previewState = () => ({ previewOpen: false, previewId: undefined as string | undefined });
-
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(queryPreviews).mockResolvedValue({});
@@ -779,7 +767,7 @@ describe('hydrating the history boxes on a label page', () => {
   });
 
   it('should ask for every release in the grid in a single request', async () => {
-    await renderPreviews(previewState());
+    await renderPreviews();
 
     expect(vi.mocked(queryPreviews)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(queryPreviews)).toHaveBeenCalledWith(['111', '222']);
@@ -788,7 +776,7 @@ describe('hydrating the history boxes on a label page', () => {
   it('should still bind the controls when the state cannot be read', async () => {
     vi.mocked(queryPreviews).mockRejectedValue(new Error('queryPreviews failed: InvalidStateError'));
 
-    await expect(renderPreviews(previewState())).resolves.toBeUndefined();
+    await expect(renderPreviews()).resolves.toBeUndefined();
 
     expect(document.querySelectorAll('.open-iframe').length).toBe(2);
   });
@@ -796,7 +784,7 @@ describe('hydrating the history boxes on a label page', () => {
   it('should mark the boxes the backend reports as previewed', async () => {
     vi.mocked(queryPreviews).mockResolvedValue({ '111': true, '222': false });
 
-    await renderPreviews(previewState());
+    await renderPreviews();
 
     const box = (id: string) => document.querySelector(`[data-item-id="album-${id}"] .historybox`);
     expect(box('111')?.classList.contains('following')).toBe(true);
@@ -805,8 +793,6 @@ describe('hydrating the history boxes on a label page', () => {
 });
 
 describe('previews for grid items the page adds later', () => {
-  const previewState = () => ({ previewOpen: false, previewId: undefined as string | undefined });
-
   const appendGridItem = (itemId: string): HTMLElement => {
     const item = document.createElement('li');
     item.className = 'music-grid-item';
@@ -831,11 +817,10 @@ describe('previews for grid items the page adds later', () => {
   });
 
   it('should render controls for an item appended after the first pass', async () => {
-    const state = previewState();
-    await renderPreviews(state);
+    await renderPreviews();
 
     const item = appendGridItem('album-222');
-    await renderPreviews(state);
+    await renderPreviews();
 
     expect(item.querySelector('.open-iframe')).toBeTruthy();
     expect(item.querySelector('.historybox')).toBeTruthy();
@@ -843,12 +828,11 @@ describe('previews for grid items the page adds later', () => {
   });
 
   it('should leave the items it already rendered alone', async () => {
-    const state = previewState();
-    await renderPreviews(state);
+    await renderPreviews();
 
     appendGridItem('album-222');
     vi.mocked(queryPreviews).mockClear();
-    await renderPreviews(state);
+    await renderPreviews();
 
     const first = document.querySelector('[data-item-id="album-111"]') as HTMLElement;
     expect(first.querySelectorAll('.preview').length).toBe(1);
@@ -867,7 +851,7 @@ describe('marking the release an album page was opened for', () => {
   });
 
   it('should mark the item id the page was loaded with', async () => {
-    await renderDom({ previewOpen: false, previewId: undefined });
+    await renderDom();
 
     expect(vi.mocked(markPreviewed)).toHaveBeenCalledWith('789');
   });
@@ -875,7 +859,7 @@ describe('marking the release an album page was opened for', () => {
   it('should carry on with the rest of the page when the mark cannot be written', async () => {
     vi.mocked(markPreviewed).mockRejectedValue(new Error('markPreviewed failed: QuotaExceededError'));
 
-    await expect(renderDom({ previewOpen: false, previewId: undefined })).resolves.toBeUndefined();
+    await expect(renderDom()).resolves.toBeUndefined();
   });
 });
 

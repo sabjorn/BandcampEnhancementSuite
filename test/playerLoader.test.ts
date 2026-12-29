@@ -1236,7 +1236,7 @@ describe('PlayerLoader - Waveform config from the extension', () => {
     discography.updateDiscographyOrder();
     await player.loadAlbumIntoDrawer('123', 'album', false);
     await vi.waitFor(() =>
-      expect(view('.bes-slider-container').classList.contains('bes-visible')).toBe(!displayWaveform)
+      expect(view('.bes-toggle-waveform').classList.contains('bes-toggle-active')).toBe(displayWaveform)
     );
   };
 
@@ -1244,6 +1244,7 @@ describe('PlayerLoader - Waveform config from the extension', () => {
 
   beforeEach(async () => {
     vi.resetModules();
+    vi.mocked(chrome.runtime.sendMessage).mockResolvedValue({ displayWaveform: true });
     createDomNodes(`
       <div class="bes-player-drawer open">
         <div class="bes-player-drawer-player"></div>
@@ -1286,11 +1287,60 @@ describe('PlayerLoader - Waveform config from the extension', () => {
     expect(view('.bes-toggle-waveform').classList.contains('bes-toggle-active')).toBe(false);
   });
 
-  it('should restore the waveform when the config enables it again', async () => {
+  const startTrack = (id: number) => {
+    const audio = Array.from(document.querySelectorAll('audio')).at(-1)!;
+    audio.src = `https://t4.bcbits.com/stream/hash/mp3-128/${id}`;
+    audio.dispatchEvent(new Event('canplay'));
+    return vi.mocked(audioFeatures.generateAudioFeatures).mock.calls.at(-1)![6]!.onWaveformReady!;
+  };
+
+  it('should keep the slider visible until the current waveform has been drawn', async () => {
     await configReports(false);
     await configReports(true);
 
+    expect(view('.bes-slider-container').classList.contains('bes-visible')).toBe(true);
+    const ready = startTrack(1);
+    expect(view('.bes-waveform-container').classList.contains('bes-visible')).toBe(false);
+    expect(view('.bes-toggle-waveform').classList.contains('bes-toggle-active')).toBe(true);
+
+    ready();
     expect(view('.bes-waveform-container').classList.contains('bes-visible')).toBe(true);
+    expect(view('.bes-slider-container').classList.contains('bes-visible')).toBe(false);
+  });
+
+  it('should ignore an old track finishing while the next waveform is pending', async () => {
+    await configReports(true);
+    const oldReady = startTrack(1);
+    const ready = startTrack(2);
+    oldReady();
+    expect(view('.bes-slider-container').classList.contains('bes-visible')).toBe(true);
+    ready();
+    expect(view('.bes-waveform-container').classList.contains('bes-visible')).toBe(true);
+    startTrack(3);
+    expect(view('.bes-slider-container').classList.contains('bes-visible')).toBe(true);
+  });
+
+  it('should respect a switch to the slider during analysis', async () => {
+    await configReports(true);
+    const ready = startTrack(1);
+    view('.bes-toggle-slider').click();
+    ready();
+    expect(view('.bes-slider-container').classList.contains('bes-visible')).toBe(true);
+    view('.bes-toggle-waveform').click();
+    expect(view('.bes-waveform-container').classList.contains('bes-visible')).toBe(true);
+  });
+
+  it('should start analysis when waveform mode is selected after canplay', async () => {
+    await configReports(false);
+    const audio = Array.from(document.querySelectorAll('audio')).at(-1)!;
+    audio.src = 'https://t4.bcbits.com/stream/hash/mp3-128/1';
+    const before = analysisRuns();
+    audio.dispatchEvent(new Event('canplay'));
+    expect(analysisRuns()).toBe(before);
+
+    view('.bes-toggle-waveform').click();
+    expect(analysisRuns()).toBe(before + 1);
+    expect(view('.bes-slider-container').classList.contains('bes-visible')).toBe(true);
   });
 
   it('should persist the choice when the user switches view', () => {

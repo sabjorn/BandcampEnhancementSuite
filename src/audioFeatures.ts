@@ -82,6 +82,7 @@ export async function fetchCachedMetadata(
 }
 
 export interface AudioFeatureOptions {
+  onWaveformReady?: () => void;
   urlFormatter?: (audioSrc: string) => {
     url?: string;
     stream?: { type: 'direct-path' | 'full-url'; path?: string; url?: string };
@@ -103,7 +104,8 @@ export async function generateAudioFeatures(
   if (!audio) return;
   if (currentTarget.value === audio.src) return;
 
-  currentTarget.value = audio.src;
+  const src = audio.src;
+  currentTarget.value = src;
   onBpmUpdate(null);
   canvas.getContext('2d')!.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -114,7 +116,8 @@ export async function generateAudioFeatures(
 
   if (trackId) {
     const cachedMetadata = await fetchCachedMetadata(trackId, log);
-    if (cachedMetadata && cachedMetadata.waveform && cachedMetadata.bpm) {
+    if (audio.src !== src) return;
+    if (cachedMetadata?.waveform?.length && cachedMetadata.bpm) {
       onBpmUpdate(cachedMetadata.bpm);
 
       const max = cachedMetadata.waveform.reduce((a: number, b: number) => Math.max(a, b));
@@ -122,6 +125,7 @@ export async function generateAudioFeatures(
         const amplitude = cachedMetadata.waveform[i] / max;
         fillBar(canvas, amplitude, i, cachedMetadata.waveform.length, waveformColour);
       }
+      options.onWaveformReady?.();
       return;
     }
   }
@@ -144,7 +148,7 @@ export async function generateAudioFeatures(
       const bpmPromise = decodePromise.then(decodedAudio =>
         analyze(decodedAudio)
           .then(bpm => {
-            onBpmUpdate(bpm);
+            if (audio.src === src) onBpmUpdate(bpm);
             return bpm;
           })
           .catch(err => {
@@ -154,6 +158,7 @@ export async function generateAudioFeatures(
       );
 
       const waveformPromise = decodePromise.then(decodedAudio => {
+        if (audio.src !== src) return null;
         const leftChannel = decodedAudio.getChannelData(0);
 
         const stepSize = Math.round(decodedAudio.length / datapoints);
@@ -177,6 +182,7 @@ export async function generateAudioFeatures(
           fillBar(canvas, amplitude, i, datapoints, waveformColour);
         }
 
+        options.onWaveformReady?.();
         return rmsBuffer;
       });
 

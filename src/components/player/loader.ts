@@ -38,6 +38,7 @@ let drawerShortcutsRegistered = false;
 let drawerPlayerCreated = false;
 let previousVolume = 1.0;
 let waveformEnabled = true;
+let waveformSource: string | undefined;
 let requestedAlbumId: string | null = null;
 let fetchCaching = false;
 let albumNavLoading = false;
@@ -119,17 +120,18 @@ function convertToApiType(type: string): string {
 function showWaveform(enabled: boolean): void {
   waveformEnabled = enabled;
 
-  inDrawer('.bes-waveform-container')?.classList.toggle('bes-visible', enabled);
-  inDrawer('.bes-slider-container')?.classList.toggle('bes-visible', !enabled);
+  const visible = enabled && waveformSource !== undefined && waveformSource === audioElement?.src;
+  inDrawer('.bes-waveform-container')?.classList.toggle('bes-visible', visible);
+  inDrawer('.bes-slider-container')?.classList.toggle('bes-visible', !visible);
   inDrawer('.bes-toggle-waveform')?.classList.toggle('bes-toggle-active', enabled);
   inDrawer('.bes-toggle-slider')?.classList.toggle('bes-toggle-active', !enabled);
 }
 
-function bindViewToggle(): void {
+function bindViewToggle(setView: (enabled: boolean) => void): void {
   const requestWaveform = (enabled: boolean) => () => {
     if (enabled === waveformEnabled) return;
 
-    showWaveform(enabled);
+    setView(enabled);
     void toggleSetting('displayWaveform').catch(error => log.error(`Failed to toggle the waveform display: ${error}`));
   };
 
@@ -175,30 +177,47 @@ export function initDrawerAudioFeatures(): void {
   const waveformColour = themeToken('waveform');
   const waveformOverlayColour = themeToken('waveformPlayed');
 
-  audio.addEventListener('canplay', () => {
-    if (!waveformEnabled || currentTarget.value === audio.src) return;
+  const requestWaveform = () => {
+    const src = audio.src;
+    if (!waveformEnabled || currentTarget.value === src) return;
 
+    waveformSource = undefined;
+    showWaveform(waveformEnabled);
     generateAudioFeatures(() => audioElement, canvas, updateDrawerBpmBadge, waveformColour, log, currentTarget, {
       trackId: currentTrack()?.track_id,
+      onWaveformReady: () => {
+        if (audio.src !== src) return;
+        waveformSource = src;
+        showWaveform(waveformEnabled);
+      },
       urlFormatter: audioSrc =>
         audioSrc.includes('t4.bcbits.com/stream/')
           ? { stream: { type: 'direct-path' as const, path: audioSrc.split('stream/')[1] } }
           : { stream: { type: 'full-url' as const, url: audioSrc } }
     });
-  });
+  };
 
+  let playableSource: string | undefined;
+  audio.addEventListener('canplay', () => {
+    playableSource = audio.src;
+    requestWaveform();
+  });
   audio.addEventListener('timeupdate', () => {
-    if (!waveformEnabled || !audio.duration) return;
+    if (!waveformEnabled || waveformSource !== audio.src || !audio.duration) return;
 
     drawOverlay(canvas, audio.currentTime / audio.duration, waveformOverlayColour, waveformColour);
   });
 
-  bindViewToggle();
+  const setView = (enabled: boolean) => {
+    showWaveform(enabled);
+    if (enabled && playableSource === audio.src && waveformSource !== audio.src) requestWaveform();
+  };
+  bindViewToggle(setView);
 
-  onConfigChanged(config => showWaveform(config.displayWaveform));
+  onConfigChanged(config => setView(config.displayWaveform));
 
   requestConfig()
-    .then(config => showWaveform(config.displayWaveform))
+    .then(config => setView(config.displayWaveform))
     .catch(error => log.error(`Failed to read the waveform config: ${error}`));
 }
 
@@ -367,6 +386,7 @@ function loadTrack(index: number): void {
 
   log.info(`Loading track ${index}: ${track.title}`);
   audioElement.src = streamUrl;
+  showWaveform(waveformEnabled);
 
   updateTrackInfo(track.title);
   updateTrackRows(index);

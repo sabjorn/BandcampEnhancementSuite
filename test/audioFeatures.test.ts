@@ -340,7 +340,7 @@ describe('AudioFeatures - waveform and bpm generation', () => {
         .mocked((globalThis as any).chrome.runtime.sendMessage)
         .mock.calls.filter(([message]: [any]) => message.contentScriptQuery === query);
 
-    const analyse = (trackId: number, bpmCallback = vi.fn()) =>
+    const analyse = (trackId: number, bpmCallback = vi.fn(), onWaveformReady = vi.fn()) =>
       generateAudioFeatures(
         () => audio,
         canvas,
@@ -349,6 +349,7 @@ describe('AudioFeatures - waveform and bpm generation', () => {
         console as any,
         { value: undefined as string | undefined },
         {
+          onWaveformReady,
           urlFormatter: audioSrc => ({ stream: { type: 'direct-path' as const, path: audioSrc.split('stream/')[1] } })
         }
       );
@@ -376,15 +377,32 @@ describe('AudioFeatures - waveform and bpm generation', () => {
       cachedMetadata = { waveform: [0.1, 0.5, 1], bpm: 128 };
       audio.src = streamUrl(1003);
 
-      await analyse(1003);
+      const ready = vi.fn(() => expect(mockContext.fillRect).toHaveBeenCalledTimes(3));
+      await analyse(1003, vi.fn(), ready);
+
+      expect(ready).toHaveBeenCalledOnce();
 
       expect(mockContext.fillRect).toHaveBeenCalledTimes(3);
+    });
+
+    it('should not draw a cache result that belongs to the previous track', async () => {
+      cachedMetadata = { waveform: [0.1, 0.5, 1], bpm: 128 };
+      audio.src = streamUrl(1005);
+      const ready = vi.fn();
+      const pending = analyse(1005, vi.fn(), ready);
+      audio.src = streamUrl(1006);
+      await pending;
+
+      expect(mockContext.fillRect).not.toHaveBeenCalled();
+      expect(ready).not.toHaveBeenCalled();
     });
 
     it('should send freshly analysed metadata back to the cache', async () => {
       audio.src = streamUrl(1004);
 
-      await analyse(1004);
+      const ready = vi.fn(() => expect(mockContext.fillRect).toHaveBeenCalledTimes(100));
+      await analyse(1004, vi.fn(), ready);
+      await eventually(() => expect(ready).toHaveBeenCalledOnce());
 
       await eventually(() => expect(messagesFor('postTrackMetadata').length).toBe(1));
       const [message] = messagesFor('postTrackMetadata')[0];
